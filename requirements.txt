@@ -1,0 +1,42 @@
+# === Core Framework ===
+streamlit==1.45.1
+fastapi==0.115.12
+uvicorn==0.34.3
+python-multipart==0.0.20
+
+# === Database ===
+sqlalchemy==2.0.41
+pymysql==1.1.1
+cryptography==45.0.3
+
+# === AI / ML ===
+tensorflow==2.19.0
+langchain==0.3.25
+langchain-community==0.3.24
+langchain-ollama==0.3.3
+chromadb==1.0.7
+sentence-transformers==4.1.0
+
+# === Document Processing ===
+PyMuPDF==1.27.2
+paddleocr==2.10.0
+paddlepaddle==3.1.0
+pytesseract==0.3.13
+camelot-py[cv]==0.11.0
+tabula-py==2.10.0
+
+# === Image Processing ===
+opencv-python==4.11.0.86
+Pillow==11.2.1
+
+# === Utilities ===
+python-dotenv==1.1.0
+pydantic==2.11.3
+httpx==0.28.1
+numpy==2.1.3
+pandas==2.2.3
+plotly==6.1.2
+
+# === Dev / Testing ===
+pytest==8.4.0
+pytest-asyncio==1.0.0
