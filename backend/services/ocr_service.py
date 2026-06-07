@@ -68,15 +68,27 @@ def extract_text_from_pdf(file_path: str) -> dict:
     return result
 
 
+_paddle_ocr = None
+
+def get_paddle_ocr():
+    """Lazy load and cache PaddleOCR singleton."""
+    global _paddle_ocr
+    if _paddle_ocr is None:
+        try:
+            from paddleocr import PaddleOCR
+            _paddle_ocr = PaddleOCR(use_angle_cls=True, lang="en", show_log=False)
+        except ImportError:
+            pass
+    return _paddle_ocr
+
+
 def run_ocr_on_page(file_path: str, page_number: int) -> str:
     """
     Run PaddleOCR on a specific page (rendered as image).
     page_number is 1-indexed.
     """
-    try:
-        from paddleocr import PaddleOCR
-        ocr = PaddleOCR(use_angle_cls=True, lang="en", show_log=False)
-    except ImportError:
+    ocr = get_paddle_ocr()
+    if ocr is None:
         # Fallback to Tesseract
         return _run_tesseract_on_page(file_path, page_number)
 

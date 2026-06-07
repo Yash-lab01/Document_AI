@@ -1,7 +1,7 @@
 """
 Text Chunking Service — Splits extracted text into chunks for RAG.
 """
-from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from backend.config import CHUNK_SIZE, CHUNK_OVERLAP
 

@@ -38,7 +38,7 @@ if st.button("📝 Generate Summary", type="primary", use_container_width=True):
         try:
             response = httpx.get(
                 f"{BACKEND_URL}/api/documents/{doc_id}/summary",
-                timeout=180
+                timeout=600  # 10 min — large docs need time for LLM
             )
 
             if response.status_code == 200:

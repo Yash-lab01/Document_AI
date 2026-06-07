@@ -83,7 +83,7 @@ Answer:"""
 
 
 def generate_summary(document_id: int, db: Session) -> str:
-    """Generate a summary of the entire document using map-reduce approach."""
+    """Generate a document summary. Uses smart sampling for large docs to stay fast."""
     llm = get_llm()
 
     # Get all chunks for the document
@@ -94,10 +94,11 @@ def generate_summary(document_id: int, db: Session) -> str:
     if not chunks:
         return "No text content found in this document."
 
-    # For short documents, summarize directly
-    all_text = "\n".join([c.chunk_text for c in chunks])
+    total = len(chunks)
 
-    if len(all_text) < 3000:
+    # For short documents (< 10 chunks), summarize directly
+    if total <= 10:
+        all_text = "\n".join([c.chunk_text for c in chunks])
         prompt = f"""Summarize the following document concisely. Include key points, main topics, and important details.
 
 Document:
@@ -106,25 +107,29 @@ Document:
 Summary:"""
         return llm.invoke(prompt).strip()
 
-    # For longer documents, use map-reduce
-    # Step 1: Summarize each chunk
-    chunk_summaries = []
-    for chunk in chunks[:20]:  # Limit to first 20 chunks to avoid context overflow
-        prompt = f"""Summarize the following text section in 2-3 sentences:
+    # For large documents: sample key sections (first + middle + last)
+    # This keeps LLM calls to just 2 instead of 20+
+    sample_indices = set()
+    # First 3 chunks (intro/abstract)
+    sample_indices.update(range(min(3, total)))
+    # Middle 2 chunks
+    mid = total // 2
+    sample_indices.update(range(max(0, mid - 1), min(total, mid + 1)))
+    # Last 2 chunks (conclusion)
+    sample_indices.update(range(max(0, total - 2), total))
 
-{chunk.chunk_text}
+    sampled_text = "\n\n".join(
+        f"[Section {i+1}/{total}]\n{chunks[i].chunk_text}"
+        for i in sorted(sample_indices)
+    )
+
+    prompt = f"""You are summarizing a large document ({total} sections total). Below are key sections sampled from the beginning, middle, and end of the document.
+
+Create a comprehensive summary covering: main topic, key findings/points, and conclusions.
+
+Key Sections:
+{sampled_text}
 
 Summary:"""
-        summary = llm.invoke(prompt).strip()
-        chunk_summaries.append(summary)
 
-    # Step 2: Combine chunk summaries
-    combined = "\n".join(chunk_summaries)
-    final_prompt = f"""The following are summaries of different sections of a document. Create a comprehensive final summary that covers all key points.
-
-Section Summaries:
-{combined}
-
-Final Summary:"""
-
-    return llm.invoke(final_prompt).strip()
+    return llm.invoke(prompt).strip()

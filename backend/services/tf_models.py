@@ -15,10 +15,10 @@ _classifier_model = None
 _layout_model = None
 _enhancer_model = None
 
-# Document classes (must match training labels)
+# Document classes (must match training labels — 7 classes)
 DOCUMENT_CLASSES = [
-    "invoice", "research_paper", "resume", "legal_contract",
-    "report", "form", "letter", "other"
+    "invoice", "research_paper", "resume",
+    "form", "letter", "report", "other"
 ]
 
 
@@ -32,16 +32,32 @@ def _load_tf():
 # Model 1: Document Classifier
 # ============================================================
 
+def _find_model_file(model_dir):
+    """Find a .keras or SavedModel in the given directory."""
+    # Check for .keras file
+    if os.path.isfile(model_dir) and model_dir.endswith('.keras'):
+        return model_dir
+    if os.path.isdir(model_dir):
+        for f in os.listdir(model_dir):
+            if f.endswith('.keras'):
+                return os.path.join(model_dir, f)
+        # Check for SavedModel format (saved_model.pb)
+        if os.path.exists(os.path.join(model_dir, 'saved_model.pb')):
+            return model_dir
+    return None
+
+
 def load_classifier():
     """Load the document classifier model."""
     global _classifier_model
     tf = _load_tf()
     if _classifier_model is None:
-        if os.path.exists(CLASSIFIER_MODEL_PATH):
-            _classifier_model = tf.keras.models.load_model(CLASSIFIER_MODEL_PATH)
-            print("✅ Document classifier loaded.")
+        model_path = _find_model_file(CLASSIFIER_MODEL_PATH)
+        if model_path:
+            _classifier_model = tf.keras.models.load_model(model_path)
+            print("[OK] Document classifier loaded.")
         else:
-            print("⚠️ Classifier model not found. Classification will be skipped.")
+            print("[WARN] Classifier model not found. Classification will be skipped.")
     return _classifier_model
 
 
@@ -62,7 +78,7 @@ def classify_document(page_image: Image.Image) -> tuple[str, float]:
     img_array = np.expand_dims(img_array, axis=0)
 
     # Predict
-    predictions = model.predict(img_array, verbose=0)
+    predictions = model(img_array, training=False).numpy()
     class_idx = np.argmax(predictions[0])
     confidence = float(predictions[0][class_idx])
 
@@ -75,26 +91,27 @@ def classify_document(page_image: Image.Image) -> tuple[str, float]:
 # ============================================================
 
 def load_layout_analyzer():
-    """Load the layout analysis model."""
+    """Load the layout analysis model (.keras format)."""
     global _layout_model
     tf = _load_tf()
     if _layout_model is None:
-        if os.path.exists(LAYOUT_MODEL_PATH):
-            _layout_model = tf.saved_model.load(LAYOUT_MODEL_PATH)
-            print("✅ Layout analyzer loaded.")
+        model_path = _find_model_file(LAYOUT_MODEL_PATH)
+        if model_path:
+            _layout_model = tf.keras.models.load_model(model_path)
+            print("[OK] Layout analyzer loaded.")
         else:
-            print("⚠️ Layout model not found. Layout analysis will be skipped.")
+            print("[WARN] Layout model not found. Layout analysis will be skipped.")
     return _layout_model
 
 
-LAYOUT_CLASSES = [
-    "text_block", "table", "figure", "header", "footer", "equation", "caption"
-]
+# PubLayNet 5 classes (matches training)
+LAYOUT_CLASSES = ["text_block", "title", "list", "table", "figure"]
 
 
 def analyze_page_layout(page_image: Image.Image) -> list[dict]:
     """
-    Detect layout regions on a document page.
+    Multi-label layout classification — predicts which region types
+    are present on a document page.
     Returns list of {region_type, bbox, confidence}.
     """
     model = load_layout_analyzer()
@@ -106,37 +123,25 @@ def analyze_page_layout(page_image: Image.Image) -> list[dict]:
             "confidence": 1.0
         }]
 
-    tf = _load_tf()
+    # Preprocess — match training input size (640x640)
+    img = page_image.convert("RGB").resize((640, 640))
+    img_array = np.array(img, dtype=np.float32) / 255.0
+    img_array = np.expand_dims(img_array, axis=0)
 
-    # Preprocess
-    img = page_image.convert("RGB")
-    img_array = np.array(img)
-    input_tensor = tf.convert_to_tensor(np.expand_dims(img_array, 0), dtype=tf.uint8)
+    # Predict — sigmoid output (multi-label)
+    predictions = model(img_array, training=False).numpy()[0]
 
-    # Run detection
-    detections = model(input_tensor)
-
-    # Parse results
-    boxes = detections["detection_boxes"][0].numpy()
-    classes = detections["detection_classes"][0].numpy().astype(int)
-    scores = detections["detection_scores"][0].numpy()
-
+    # Collect detected region types (threshold > 0.5)
     regions = []
-    for i in range(len(scores)):
-        if scores[i] < 0.5:  # Confidence threshold
-            continue
+    for i, score in enumerate(predictions):
+        if score > 0.5 and i < len(LAYOUT_CLASSES):
+            regions.append({
+                "region_type": LAYOUT_CLASSES[i],
+                "bbox": [0.0, 0.0, 1.0, 1.0],  # full page (multi-label, no bboxes)
+                "confidence": float(score)
+            })
 
-        class_idx = classes[i] - 1  # TF object detection is 1-indexed
-        if class_idx < 0 or class_idx >= len(LAYOUT_CLASSES):
-            continue
-
-        y1, x1, y2, x2 = boxes[i]
-        regions.append({
-            "region_type": LAYOUT_CLASSES[class_idx],
-            "bbox": [float(x1), float(y1), float(x2), float(y2)],
-            "confidence": float(scores[i])
-        })
-
+    # Fallback if nothing detected
     return regions if regions else [{
         "region_type": "text_block",
         "bbox": [0.0, 0.0, 1.0, 1.0],
@@ -153,11 +158,12 @@ def load_enhancer():
     global _enhancer_model
     tf = _load_tf()
     if _enhancer_model is None:
-        if os.path.exists(ENHANCER_MODEL_PATH):
-            _enhancer_model = tf.keras.models.load_model(ENHANCER_MODEL_PATH)
-            print("✅ Quality enhancer loaded.")
+        model_path = _find_model_file(ENHANCER_MODEL_PATH)
+        if model_path:
+            _enhancer_model = tf.keras.models.load_model(model_path)
+            print("[OK] Quality enhancer loaded.")
         else:
-            print("⚠️ Enhancer model not found. Enhancement will be skipped.")
+            print("[WARN] Enhancer model not found. Enhancement will be skipped.")
     return _enhancer_model
 
 
@@ -194,7 +200,7 @@ def enhance_page(page_image: Image.Image) -> Image.Image:
     img_array = np.expand_dims(np.expand_dims(img_array, axis=-1), axis=0)
 
     # Predict
-    enhanced = model.predict(img_array, verbose=0)
+    enhanced = model(img_array, training=False).numpy()
     enhanced = (enhanced[0, :, :, 0] * 255).astype(np.uint8)
 
     # Resize back to original

@@ -162,7 +162,9 @@ def process_document_pipeline(document_id: int, file_path: str, db: Session):
     # Save metrics
     # =========================================================
     metrics.ocr_time_seconds = time.time() - pipeline_start
+    doc.status = "ready"
+    doc.processed_at = datetime.utcnow()
     db.add(metrics)
     db.commit()
 
-    print(f"✅ Document {document_id} processed: {doc.doc_type} ({metrics.total_chunks} chunks)")
+    print(f"[OK] Document {document_id} processed: {doc.doc_type} ({metrics.total_chunks} chunks)")

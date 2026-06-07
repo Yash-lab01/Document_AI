@@ -70,7 +70,7 @@ class PageLayout(Base):
     document_id = Column(Integer, ForeignKey("documents.id", ondelete="CASCADE"), nullable=False)
     page_number = Column(Integer, nullable=False)
     region_type = Column(
-        Enum("text_block", "table", "figure", "header", "footer", "equation", "caption", name="region_type")
+        Enum("text_block", "title", "list", "table", "figure", name="region_type")
     )
     bbox_x1 = Column(Float)
     bbox_y1 = Column(Float)
@@ -170,7 +170,7 @@ class ProcessingMetric(Base):
 def init_db():
     """Create all tables in MySQL."""
     Base.metadata.create_all(bind=engine)
-    print("✅ Database tables created successfully.")
+    print("[OK] Database tables created successfully.")
 
 
 if __name__ == "__main__":
